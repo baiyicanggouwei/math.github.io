@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>基于马尔科夫链与模糊评价的教学质量系统</title>
+    <style>
+        :root { 
+            --primary: #3498db; 
+            --secondary: #2c3e50; 
+            --accent: #e74c3c; 
+        }
+        body { 
+            font-family: 'Helvetica Neue', sans-serif; 
+            background: #f0f2f5; 
+            margin: 0; 
+            padding: 20px; 
+            color: #333; 
+        }
+        .container { 
+            max-width: 900px; 
+            margin: 0 auto; 
+            background: #fff; 
+            padding: 30px; 
+            border-radius: 12px; 
+            box-shadow: 0 5px 15px rgba(0,0,0,0.05); 
+        }
+        
+        h1 { text-align: center; color: var(--secondary); margin-bottom: 30px; border-bottom: 2px solid var(--primary); padding-bottom: 10px; font-size: 1.8em; }
+        .model-diagram { text-align: center; margin-bottom: 20px; font-size: 0.9em; color: #666; background: #eef2f7; padding: 10px; border-radius: 8px;}
+        
+        /* 表格容器：在小屏幕上自动启用水平滚动 */
+        .table-wrapper {
+            overflow-x: auto;
+            margin-bottom: 20px;
+        }
+        
+        table { 
+            width: 100%; 
+            min-width: 600px; /* 确保在小屏幕上有最小宽度，以便滚动 */
+            border-collapse: collapse; 
+        }
+        th, td { 
+            padding: 12px; 
+            text-align: center; 
+            border-bottom: 1px solid #eee; 
+            white-space: nowrap; /* 防止表格标题换行 */
+        }
+        th { background: var(--secondary); color: white; }
+        
+        input { 
+            width: 60px; 
+            padding: 8px; 
+            text-align: center; 
+            border: 1px solid #ddd; 
+            border-radius: 4px; 
+            box-sizing: border-box;
+        }
+        input:focus { border-color: var(--primary); outline: none; }
+        
+        .btn-submit { display: block; width: 100%; padding: 15px; background: var(--primary); color: white; border: none; border-radius: 6px; font-size: 1.2em; cursor: pointer; transition: 0.3s; }
+        .btn-submit:hover { background: #2980b9; }
+
+        /* 结果区域（响应式 Grid 布局） */
+        .results { 
+            display: grid; 
+            grid-template-columns: 1fr 1fr; /* 桌面：两列并排 */
+            gap: 20px; 
+            margin-top: 30px; 
+        }
+        
+        .card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 20px; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .card h3 { margin-top: 0; color: #7f8c8d; font-size: 1.1em; }
+        .score { font-size: 3em; font-weight: bold; color: var(--secondary); margin: 10px 0; }
+        .badge { display: inline-block; padding: 5px 15px; border-radius: 20px; background: #eee; font-weight: bold; font-size: 0.9em; }
+        
+        .bar-container { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 15px; }
+        .bar { height: 100%; transition: width 1s; }
+        .bar-excel { background: #2ecc71; }
+        .bar-good { background: #3498db; }
+        .bar-mid { background: #f1c40f; }
+        .bar-bad { background: #e74c3c; }
+
+        /* ====== 媒体查询：适配手机屏幕 (< 600px) ====== */
+        @media (max-width: 600px) {
+            body { padding: 10px; }
+            .container { padding: 15px; }
+            h1 { font-size: 1.5em; margin-bottom: 20px; }
+            
+            /* 手机：结果卡片堆叠成一列 */
+            .results { 
+                grid-template-columns: 1fr; 
+                gap: 15px;
+            }
+            .card { padding: 15px; }
+            .score { font-size: 2.5em; }
+            .card h3 { font-size: 1em; }
+            
+            th, td { padding: 8px; font-size: 0.9em; }
+            input { width: 50px; padding: 6px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>高校教师教学质量评价系统</h1>
+    
+    <div class="model-diagram">
+        <strong>核心算法流程：</strong> 
+        1. 投票数据输入 -> 2. 模糊综合评价(Fuzzy)计算当前状态 -> 3. 马尔科夫(Markov)矩阵预测未来趋势
+    </div>
+
+    <form id="evaluationForm">
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th width="30%">评价指标 (附录10)</th>
+                        <th>优秀 (95分)</th>
+                        <th>良好 (85分)</th>
+                        <th>中等 (75分)</th>
+                        <th>差 (60分)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr data-category="attitude">
+                        <td style="text-align:left; font-weight:bold;">1. 教学态度 (20%)</td>
+                        <td><input type="number" value="50"></td>
+                        <td><input type="number" value="30"></td>
+                        <td><input type="number" value="20"></td>
+                        <td><input type="number" value="0"></td>
+                    </tr>
+                    <tr data-category="content">
+                        <td style="text-align:left; font-weight:bold;">2. 教学内容 (30%)</td>
+                        <td><input type="number" value="40"></td>
+                        <td><input type="number" value="40"></td>
+                        <td><input type="number" value="15"></td>
+                        <td><input type="number" value="5"></td>
+                    </tr>
+                    <tr data-category="method">
+                        <td style="text-align:left; font-weight:bold;">3. 教学方法 (30%)</td>
+                        <td><input type="number" value="30"></td>
+                        <td><input type="number" value="50"></td>
+                        <td><input type="number" value="10"></td>
+                        <td><input type="number" value="10"></td>
+                    </tr>
+                    <tr data-category="effect">
+                        <td style="text-align:left; font-weight:bold;">4. 教学效果 (20%)</td>
+                        <td><input type="number" value="60"></td>
+                        <td><input type="number" value="20"></td>
+                        <td><input type="number" value="15"></td>
+                        <td><input type="number" value="5"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <button type="button" class="btn-submit" onclick="submitData()">开始综合计算</button>
+    </form>
+
+    <div class="results" id="resultSection">
+        <div class="card">
+            <h3>当前模糊综合评价得分</h3>
+            <div class="score" id="currentScore">0.0</div>
+            <span class="badge" id="currentGrade">--</span>
+            <div class="bar-container" id="currentBar"></div>
+        </div>
+
+        <div class="card" style="border-color: var(--accent);">
+            <h3 style="color: var(--accent);">下一阶段马尔科夫预测得分</h3>
+            <div class="score" style="color: var(--accent);" id="futureScore">0.0</div>
+            <span class="badge" id="futureGrade" style="background: #fdebd0; color: #d35400;">--</span>
+            <div class="bar-container" id="futureBar"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 使用您提供的虚拟机 IP 地址	//物理主机ip，映射端口访问虚拟机
+    const VM_IP_ADDRESS = "172.20.10.2"; 
+
+    async function submitData() {
+        const rows = document.querySelectorAll('tbody tr');
+        let dataString = "";
+        let isFirst = true;
+
+        rows.forEach(row => {
+            const inputs = row.querySelectorAll('input');
+            const vals = Array.from(inputs).map(input => parseInt(input.value) || 0);
+            
+            if (!isFirst) {
+                dataString += ";";
+            }
+            dataString += vals.join(',');
+            isFirst = false;
+        });
+
+        try {
+            const url = `http://${VM_IP_ADDRESS}:9000/evaluate`;
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'text/plain' 
+                },
+                body: dataString
+            });
+
+            if (!response.ok) {
+                let errorText = await response.text();
+                throw new Error(`HTTP Error: ${response.status}. ${errorText}`);
+            }
+
+            const result = await response.json();
+            renderResults(result);
+
+        } catch (error) {
+            document.getElementById('resultSection').style.display = 'none';
+            alert(`错误：无法连接到 C++ 后端服务（${VM_IP_ADDRESS}:8080）。\n请确保：\n1. server.cpp 在虚拟机中编译并正在运行。\n2. 虚拟机防火墙已关闭或允许8080端口通过。\n\n技术详情: ${error.message}`);
+        }
+    }
+
+    function renderResults(data) {
+        document.getElementById('resultSection').style.display = 'grid';
+        updateCard('current', data.current_score, data.current_grade, data.current_dist);
+        updateCard('future', data.future_score, data.future_grade, data.future_dist);
+    }
+
+    function updateCard(prefix, score, grade, dist) {
+        document.getElementById(prefix + 'Score').innerText = score.toFixed(2);
+        document.getElementById(prefix + 'Grade').innerText = grade;
+
+        const barContainer = document.getElementById(prefix + 'Bar');
+        barContainer.innerHTML = `
+            <div class="bar bar-excel" style="width: ${dist[0]*100}%" title="优秀: ${(dist[0]*100).toFixed(1)}%"></div>
+            <div class="bar bar-good" style="width: ${dist[1]*100}%" title="良好: ${(dist[1]*100).toFixed(1)}%"></div>
+            <div class="bar bar-mid" style="width: ${dist[2]*100}%" title="中等: ${(dist[2]*100).toFixed(1)}%"></div>
+            <div class="bar bar-bad" style="width: ${dist[3]*100}%" title="差: ${(dist[3]*100).toFixed(1)}%"></div>
+        `;
+    }
+</script>
+
+</body>
+</html>
